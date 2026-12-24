@@ -79,3 +79,8 @@ process. Reproduce a generated run with the seed printed by the test,
 for example `go test -run '^TestCodex$' -count=1 -fuzztape.seed=42`.
 Go fuzz coverage measures the driver. The subprocess outputs determine
 whether the checks pass.
+
+To measure the collector called by the verification tests, set
+CGRAPH_COVER_DIR to a fresh absolute directory before running go test in
+verify. Each collector process writes native Go counters there. Use a
+separate directory for each isolated seed.

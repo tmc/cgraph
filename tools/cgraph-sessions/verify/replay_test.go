@@ -23,7 +23,11 @@ type commands struct{ collector, observer string }
 func build(t testing.TB, dir, pkg string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "command")
-	cmd := exec.Command("go", "build", "-mod=readonly", "-o", path, pkg)
+	args := []string{"build", "-mod=readonly", "-o", path}
+	if dir == ".." && os.Getenv("CGRAPH_COVER_DIR") != "" {
+		args = append(args, "-cover")
+	}
+	cmd := exec.Command("go", append(args, pkg)...)
 	cmd.Dir = dir
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build %s: %v\n%s", pkg, err, b)
@@ -35,6 +39,9 @@ func run(path string, input []byte, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...)
+	if dir := os.Getenv("CGRAPH_COVER_DIR"); dir != "" {
+		cmd.Env = append(os.Environ(), "GOCOVERDIR="+dir)
+	}
 	cmd.Stdin = bytes.NewReader(input)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
