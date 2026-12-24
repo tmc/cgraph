@@ -75,7 +75,7 @@ export function coverageLayer(view, data) {
     ctx.save();
     ctx.lineWidth = 2;
     for (const { a, b, kind } of links) {
-      if (a == null || b == null || !view.shown(a) || !view.shown(b)) continue;
+      if (!view.kind[a] || !view.kind[b] || !view.shown(a) || !view.shown(b)) continue;
       ctx.strokeStyle = kind === "import" ? "#a9b4c680" : kind === "http" ? "#71cfff" : "#b5fa73";
       ctx.setLineDash(kind === "import" ? [3, 4] : []);
       ctx.beginPath();
@@ -85,7 +85,7 @@ export function coverageLayer(view, data) {
     }
     ctx.setLineDash([]);
     for (const [i, row] of points) {
-      if (i == null || !view.shown(i)) continue;
+      if (!view.kind[i] || !view.shown(i)) continue;
       ctx.strokeStyle = row.hit === row.total ? "#68d6aa" : row.hit ? "#ffc24d" : "#ff786a";
       ctx.beginPath();
       ctx.arc(x + view.x[i] * scale, y + view.y[i] * scale, Math.max(4, view.radius[i] * scale + 3), 0, 2 * Math.PI);

@@ -50,7 +50,7 @@ async function start() {
     });
     window.cgraph = state.view; // For the console, and for tests.
     state.view.inset = insets();
-    state.view.setMap(state.map);
+    state.view.setMap(state.map, state.coverage);
     controls();
     timeStrip();
   } catch (e) {
@@ -96,7 +96,7 @@ async function refresh(tick, sessionsOnly) {
   header();
   if (state.view) {
     if (wasNow) state.view.time = map.latest;
-    state.view.setMap(map);
+    state.view.setMap(map, coverage);
     timeStrip();
     state.view.pulse(tick.pulse);
   }

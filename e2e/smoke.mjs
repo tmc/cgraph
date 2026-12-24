@@ -30,6 +30,7 @@ const commit = (files, message) => {
 mkdirSync(repo);
 git("init", "-qb", "main");
 commit({
+  "shop.js": "export const tax = x => x * 2;\n",
   "price.py": "def total(items):\n    return sum(items)\n\ndef tax(x):\n    return x * 2\n",
   "cart.py": "from price import total, tax\n\ndef checkout(items):\n    return tax(total(items))\n",
   "main.go": "package main\n\nfunc main() { run() }\n\nfunc run() {}\n",
@@ -172,7 +173,8 @@ try {
   ] };
   const capture = { collector: "shop", unit: "lines", build: "fixture", scope: "run", missing: false, files: { "price.py": [[2,2,1,0],[5,5,1,1]] } };
   writeFileSync(join(scratch, "coverage.json"), JSON.stringify({ v: 1, repo: "shop", revision: git("rev-parse", "HEAD").toString().trim(),
-    captures: [capture, { ...capture, scope: "replay", seed: "single", test: "TestPrice", files: { "price.py": [[2,2,1,1]] } }] }));
+    captures: [capture, { ...capture, scope: "replay", seed: "single", test: "TestPrice", files: { "price.py": [[2,2,1,1]], "shop.js": [[1,1,1,1]] } }],
+    links: [{ kind: "http", from: "shop.js", to: "price.py", seed: "single" }] }));
   server = spawn(cgraph, ["-C", repo, "serve", "--sessions", sessions, "--coverage", scratch, "--port", "0"], { stdio: ["ignore", "pipe", "inherit"] });
   const base = await new Promise((done, fail) => {
     server.on("exit", (code) => fail(new Error(`serve exited with ${code}`)));
@@ -189,9 +191,11 @@ try {
   assert.equal(await swarm.locator(".source .missed .no").innerText(), "2");
   await swarm.locator("#coverage").click();
   await swarm.locator(".captures a").last().click();
+  await swarm.getByText("Observed handoffs · single").waitFor();
   await swarm.locator(".covrows a").filter({ hasText: "::total" }).click();
   await swarm.locator("#panel").getByText("1/1 lines", { exact: true }).waitFor();
   assert.equal(await swarm.evaluate(() => typeof window.cgraph.drawCoverage), "function");
+  assert.ok(await swarm.evaluate(() => window.cgraph.kind[window.cgraph.index.get("shop:shop.js")]));
   await swarm.locator("#agents").click();
   await swarm.getByText("No sessions yet.").waitFor();
   writeFileSync(sessions, JSON.stringify(initial));

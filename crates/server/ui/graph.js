@@ -172,7 +172,8 @@ export class GraphView {
 
   // ---- data ----
 
-  setMap(map) {
+  setMap(map, coverage) {
+    this.measured = new Set(coverage?.captures.flatMap(c => Object.keys(c.nodes)));
     const old = this.places();
     const keep = this.selected >= 0 ? this.map.nodes[this.selected].id : null;
     this.map = map;
@@ -220,7 +221,7 @@ export class GraphView {
       const external = node.kind === "external";
       const isFile = node.kind === "file";
       if (!(external || isFile)) return;
-      if (external ? !this.show.external || !this.usedBy[i].length : node.muted && !this.show.other) return;
+      if (external ? !this.show.external || !this.usedBy[i].length : node.muted && !this.show.other && !this.measured.has(node.id)) return;
       const inside = [];
       const visit = (at) => this.children[at].forEach((c) => { inside.push(c); visit(c); });
       visit(i);
