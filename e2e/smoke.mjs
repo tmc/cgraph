@@ -59,6 +59,7 @@ const shot = async (page, name) => { if (shots) await page.screenshot({ path: jo
 async function tour(base, name) {
   const page = await open(base);
   await page.waitForFunction(() => window.cgraph?.settled && document.querySelectorAll(".rank li").length > 0);
+  assert.equal(await page.locator("#swarms").isVisible(), name === "live");
   const lit = await page.evaluate(() => {
     // The frame has to be read in the same task that draws it.
     const g = window.cgraph, gl = g.gl, w = g.glCanvas.width, h = g.glCanvas.height;
@@ -154,12 +155,62 @@ async function tour(base, name) {
 
 try {
   // Live.
-  server = spawn(cgraph, ["-C", repo, "serve", "--port", "0"], { stdio: ["ignore", "pipe", "inherit"] });
+  const sessions = join(scratch, "sessions.json");
+  const lead = { id: "lead", name: "Lead", start: clock - 100, end: clock, edits: [], sends: [], seen: [] };
+  writeFileSync(sessions, JSON.stringify({ repo: "shop", unresolved: 0, agents: [] }));
+  const initial = { repo: "shop", unresolved: 0, agents: [
+    { ...lead, sends: [{ to: "worker", time: clock - 10 }] },
+    { ...lead, parent: "lead", id: "worker", name: "Worker", edits: [{ path: "price.py", time: clock - 3 }],
+      seen: [git("rev-parse", "HEAD").toString().trim()] },
+  ] };
+  server = spawn(cgraph, ["-C", repo, "serve", "--sessions", sessions, "--port", "0"], { stdio: ["ignore", "pipe", "inherit"] });
   const base = await new Promise((done, fail) => {
     server.on("exit", (code) => fail(new Error(`serve exited with ${code}`)));
     server.stdout.on("data", (d) => { const m = /http:\/\/[^\s]+/.exec(d); if (m) done(m[0]); });
   });
   await tour(base, "live");
+  const swarm = await open(base);
+  await swarm.locator("#agents").click();
+  await swarm.getByText("No sessions yet.").waitFor();
+  writeFileSync(sessions, JSON.stringify(initial));
+  await swarm.locator("#agent-layer a:visible").first().waitFor();
+  await swarm.locator("#sessions").click();
+  await swarm.locator(".orb").first().waitFor();
+  assert.equal(await swarm.locator(".orb").count(), 2);
+  assert.equal(await swarm.locator(".wire").count(), 1);
+  await swarm.locator('.orb[aria-label="Worker"]').click();
+  const next = JSON.parse(readFileSync(sessions));
+  next.agents[1].tools = [{ kind: "shell", failed: true, time: clock }];
+  next.agents[1].usage = [{ output: 27, time: clock }];
+  writeFileSync(sessions, JSON.stringify(next));
+  await swarm.locator(".session-info .faults").waitFor();
+  assert.match(await swarm.locator(".session-info").innerText(), /Worker/);
+  await swarm.getByLabel("Session time").press("Home");
+  assert.equal(await swarm.locator(".wire").count(), 0);
+  assert.equal(await swarm.locator(".session-info .faults").count(), 0);
+  await swarm.getByLabel("Session time").press("End");
+  await swarm.getByText("Swarm timeline ↗").click();
+  await swarm.locator(".lanes a").filter({ hasText: "Worker" }).click();
+  await swarm.locator(".agent-detail h2").filter({ hasText: "Worker" }).waitFor();
+  assert.equal(await swarm.locator(".lanes path").count(), 1);
+  assert.equal(await swarm.locator(".agent-detail summary").count(), 1);
+  await swarm.locator(".agent-columns a.id").first().click();
+  await swarm.locator("#panel a").filter({ hasText: "Worker" }).first().click();
+  await swarm.locator(".agent-detail").waitFor();
+  await swarm.getByText("Show on code map").click();
+  await swarm.locator("#agent-layer a[aria-current]").waitFor();
+  assert.equal(await swarm.locator("#agent-layer a:visible").count(), 2);
+  await swarm.locator("#agent-layer a").filter({ hasText: "Lead" }).click();
+  await swarm.locator(".agent-focus h2").filter({ hasText: "Lead" }).waitFor();
+  await swarm.getByLabel("Point in time").press("Home");
+  await swarm.getByText("No sessions yet.").waitFor();
+  assert.equal(await swarm.locator("#agent-layer a:visible").count(), 0);
+  await swarm.getByLabel("Point in time").press("End");
+  await swarm.locator("#agent-layer a[aria-current]").waitFor();
+  await swarm.locator("#agents").click();
+  await swarm.locator("#agent-layer a").first().waitFor({ state: "detached" });
+  assert.deepEqual(swarm.problems, []);
+  await swarm.close();
 
   const page = await open(base);
   await page.waitForFunction(() => window.cgraph?.settled);

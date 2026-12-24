@@ -18,6 +18,7 @@ async function get(url) {
 
 const live = {
   isStatic: false,
+  sessions: () => get("api/sessions"),
   overview: (halfLife) => get(`api/overview?half_life_days=${halfLife}`),
   map: () => get("api/map"),
   hot: (o) => get(`api/hot?${new URLSearchParams(o)}`),
@@ -34,16 +35,17 @@ const live = {
    */
   follow(show, onState) {
     const events = new EventSource("api/events");
-    let shown = null, latest = null, busy = false;
+    let shown = null, revision = 0, latest = null, busy = false;
     const report = (ok) => onState(ok && events.readyState === EventSource.OPEN);
     const catchUp = async () => {
       if (busy) return;
       busy = true;
       // The first event says where things stand, which may be past what the page loaded.
-      for (let wait = 1000; latest.generation !== (shown ?? loaded);) {
+      for (let wait = 1000; latest.generation !== (shown ?? loaded) || latest.session_revision !== revision;) {
         const tick = latest;
         try {
-          await show(tick);
+          await show(tick, latest.generation === (shown ?? loaded));
+          revision = tick.session_revision;
           shown = tick.generation;
           wait = 1000;
           report(true);
@@ -70,6 +72,7 @@ const file = (name) => {
 
 const exported = {
   isStatic: true,
+  sessions: async () => null,
   overview: () => file("overview"),
   map: () => file("map"),
   async hot({ lens, level, q, limit }) {

@@ -1,3 +1,5 @@
+import { sessionMap } from "./constellation.js";
+import { agentLayer, observers, sessionLinks, swarmsPage } from "./sessions.js";
 import { api } from "./api.js";
 import { ago, area, columns, count, day, h, legend, moment } from "./charts.js";
 import { GraphView, heatColor, ramp } from "./graph.js";
@@ -32,7 +34,7 @@ const failure = (e) => h("p", { class: "empty" }, e.message);
 
 async function start() {
   try {
-    [state.overview, state.map, state.timeline] = await Promise.all([api.overview(state.halfLife), api.map(), api.timeline()]);
+    [state.overview, state.map, state.timeline, state.sessions] = await Promise.all([api.overview(state.halfLife), api.map(), api.timeline(), api.sessions()]);
   } catch (e) {
     $("page").hidden = false;
     $("map").hidden = true;
@@ -69,6 +71,7 @@ async function start() {
 const insets = () => (innerWidth > 900 ? { left: 0, right: 0, top: 62, bottom: 100 } : { left: 0, right: 0, top: 88, bottom: 84 });
 
 function header() {
+  $("sessions").hidden = $("swarms").hidden = !state.sessions;
   const repos = state.overview.generated_from;
   const one = repos[0];
   $("where").textContent = repos.length === 1 ? `${one.name} · ${one.trunk}` : `${repos.length} repositories`;
@@ -77,10 +80,17 @@ function header() {
 }
 
 /** Something was committed. Bring every view up to date and show where it landed. */
-async function refresh(tick) {
-  const [overview, map, timeline] = await Promise.all([api.overview(state.halfLife), api.map(), api.timeline()]);
+async function refresh(tick, sessionsOnly) {
+  if (sessionsOnly) {
+    state.sessions = await api.sessions();
+    header();
+    const name = location.hash.split("/")[1] ?? "map";
+    if (["agents", "map", "sessions", "swarms"].includes(name)) route();
+    return;
+  }
+  const [overview, map, timeline, sessions] = await Promise.all([api.overview(state.halfLife), api.map(), api.timeline(), api.sessions()]);
   const wasNow = state.view && state.view.time >= state.map.latest;
-  Object.assign(state, { overview, map, timeline });
+  Object.assign(state, { overview, map, timeline, sessions });
   header();
   if (state.view) {
     if (wasNow) state.view.time = map.latest;
@@ -98,11 +108,13 @@ function route() {
   viewSeq++;
   const [, name = "map", ...rest] = location.hash.split("/");
   const id = rest.length ? decodeURIComponent(rest.join("/")) : null;
+  const agents = name === "agents" && state.sessions && state.view;
   document.querySelectorAll("nav a").forEach((a) => {
-    if (a.getAttribute("href") === `#/${name}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    if (a.getAttribute("href") === `#/${agents ? "map" : name}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  const pages = { hot: hotPage, branches: branchesPage, flow: flowPage };
+  const pages = { hot: hotPage, branches: branchesPage, flow: flowPage, sessions: () => sessionMap($("page"), state.sessions, id), swarms: () => swarmsPage($("page"), state.sessions, id) };
   const page = pages[name];
+  $("page").classList.toggle("session-page", name === "sessions");
   $("map").hidden = !!page;
   $("panel").hidden = $("grip").hidden = !!page;
   $("page").hidden = !page;
@@ -110,6 +122,17 @@ function route() {
   if (page) {
     page();
   } else {
+    if (state.view) {
+      if (agents) state.agents = true;
+      $("agents")?.setAttribute("aria-pressed", String(!!state.agents));
+      agentLayer(state.view, state.agents && state.sessions, agents && id, agents && $("panel"));
+    }
+    if (agents) {
+      state.view.select(null);
+      state.view.fit();
+      $("panel").scrollTop = 0;
+      return;
+    }
     state.view?.select(id);
     if (id) detailPanel(id); else hottestPanel();
   }
@@ -129,8 +152,15 @@ function controls() {
     h("input", { type: "checkbox", checked: state.view.show[key], onchange: (e) => { state.view.setShow(key, e.target.checked); hottestIfOpen(); } }), text);
   const onlyHot = h("label", { title: "Hide everything except hot code and what it directly uses" },
     h("input", { type: "checkbox", id: "only-hot", checked: state.view.onlyHot, onchange: (e) => { state.view.setOnlyHot(e.target.checked); hottestIfOpen(); } }), "Only hot");
+  const agents = state.sessions ? h("button", { id: "agents", type: "button",
+    "aria-pressed": String(!!state.agents), onclick: () => {
+      state.agents = !state.agents;
+      if (state.agents) location.hash = "#/agents";
+      else if (onAgents()) location.hash = "#/map";
+      else route();
+    } }, "Agents") : "";
   // An export holds answers for one half-life only.
-  $("controls").replaceChildren(lens, api.isStatic ? "" : life, onlyHot, toggle("external", "Packages"), toggle("other", "Other files"),
+  $("controls").replaceChildren(lens, api.isStatic ? "" : life, agents, onlyHot, toggle("external", "Packages"), toggle("other", "Other files"),
     h("button", { type: "button", class: "plain", onclick: () => state.view.fit() }, "Fit"));
 
   const swatches = [0, 0.2, 0.4, 0.6, 0.8, 0.95].map((v) => h("i", { style: { background: ramp(v) } }));
@@ -204,11 +234,12 @@ function tooltip(i, [x, y]) {
 
 // ---- side panel ----
 
+const onAgents = () => location.hash.split("/")[1] === "agents";
 let panelPending = false;
 function hottestIfOpen() {
-  if (panelPending || location.hash.split("/")[2]) return;
+  if (panelPending || onAgents() || location.hash.split("/")[2]) return;
   panelPending = true;
-  setTimeout(() => { panelPending = false; if (!location.hash.split("/")[2]) hottestPanel(); }, 120);
+  setTimeout(() => { panelPending = false; if (!onAgents() && !location.hash.split("/")[2]) hottestPanel(); }, 120);
 }
 
 function hottestPanel() {
@@ -235,7 +266,7 @@ function hottestPanel() {
 /** Numbers that the server works out depend on the half-life too. */
 async function recount() {
   const id = selectedId();
-  if (id) detailPanel(id); else hottestPanel();
+  if (!onAgents()) { if (id) detailPanel(id); else hottestPanel(); }
   if (api.isStatic) return;
   const halfLife = state.halfLife, before = state.overview, overview = await api.overview(halfLife);
   if (halfLife !== state.halfLife || before !== state.overview) return; // Something newer is there.
@@ -277,6 +308,7 @@ async function detailPanel(id) {
     away ? h("p", { class: "dim" }, `The map leaves out ${count(away)} of the ${count(d.used_by.length + d.uses.length)} listed here.`) : null,
     d.versions.length ? h("p", {}, `Locked at ${d.versions.join(", ")}`) : null,
     d.in_flight_on.length ? h("p", { class: "note" }, `Being changed on ${d.in_flight_on.join(", ")}`) : null,
+    sessionLinks(state.sessions, d),
     blast ? section("Blast radius", h("p", {}, `A change here could reach ${count(blast)} ${blast === 1 ? "place" : "places"}.`), steps(d.blast_radius)) : null,
     d.children.length ? section(`Contains (${count(d.children.length)})`, h("ul", { class: "links" }, more(d.children, 12, (c) =>
       h("li", {}, h("i", { class: "dot", style: { background: heatColor(c.dev) } }), node(c.id, c.name), h("span", { class: "dim" }, ` ${c.dev > 0.005 ? c.dev.toFixed(2) : "cold"}`))))) : null,
@@ -284,7 +316,7 @@ async function detailPanel(id) {
     links("Used by", d.used_by), links("Uses", d.uses),
     d.people.length ? section("People", h("ul", { class: "links" }, more(d.people, 5, (a) => h("li", {}, a.name, h("span", { class: "dim" }, ` ${count(a.commits)} ${a.commits === 1 ? "commit" : "commits"}`))))) : null,
     d.history.length ? section("History", h("ul", { class: "history" }, more(d.history, 12, (c) =>
-      h("li", { class: c.dev ? "dev" : "" }, h("span", { class: "subject" }, c.subject || "(no message)"), h("span", { class: "dim" }, `${day(c.time)} · ${c.author} · ${c.oid.slice(0, 8)}${c.dev ? " · unlanded" : ""}`))))) : null,
+      h("li", { class: c.dev ? "dev" : "" }, h("span", { class: "subject" }, c.subject || "(no message)"), h("span", { class: "dim" }, `${day(c.time)} · ${c.author} · ${c.oid.slice(0, 8)}${c.dev ? " · unlanded" : ""}`), observers(state.sessions, c))))) : null,
     !api.isStatic && d.language ? sourceSection(d) : null,
   ].filter(Boolean));
   panel.scrollTop = 0;

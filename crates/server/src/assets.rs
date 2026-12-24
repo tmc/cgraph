@@ -6,6 +6,12 @@ pub const FILES: &[(&str, &str, &[u8])] = &[
     ("index.html", "text/html; charset=utf-8", include_bytes!("../ui/index.html")),
     ("style.css", "text/css; charset=utf-8", include_bytes!("../ui/style.css")),
     ("app.js", "text/javascript; charset=utf-8", include_bytes!("../ui/app.js")),
+    (
+        "constellation.js",
+        "text/javascript; charset=utf-8",
+        include_bytes!("../ui/constellation.js"),
+    ),
+    ("sessions.js", "text/javascript; charset=utf-8", include_bytes!("../ui/sessions.js")),
     ("api.js", "text/javascript; charset=utf-8", include_bytes!("../ui/api.js")),
     ("graph.js", "text/javascript; charset=utf-8", include_bytes!("../ui/graph.js")),
     ("layout.js", "text/javascript; charset=utf-8", include_bytes!("../ui/layout.js")),

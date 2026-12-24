@@ -16,6 +16,8 @@
       <a href="#/hot">Hot</a>
       <a href="#/branches">Branches</a>
       <a href="#/flow">Flow</a>
+      <a href="#/sessions" id="sessions" hidden>Sessions</a>
+      <a href="#/swarms" id="swarms" hidden>Swarms</a>
     </nav>
     <div class="search">
       <input id="search" type="search" placeholder="Find a symbol or file" aria-label="Find a symbol or file" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="found">
@@ -29,6 +31,7 @@
     <section id="map" aria-label="Map">
       <canvas id="gl"></canvas>
       <canvas id="labels"></canvas>
+      <div id="agent-layer"></div>
       <div id="controls"></div>
       <div id="legend"></div>
       <div id="time"></div>

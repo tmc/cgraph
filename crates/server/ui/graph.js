@@ -846,6 +846,7 @@ export class GraphView {
     c.textBaseline = "middle";
     c.lineJoin = "round";
     const taken = [];
+    this.drawAgents?.(c, taken);
     const put = (text, wx, wy, { font, color, dy = 0, center = true, force = false }) => {
       const sx = wx * scale + x, sy = wy * scale + y + dy;
       if (sx < -80 || sy < -20 || sx > this.width + 80 || sy > this.height + 20) return;
