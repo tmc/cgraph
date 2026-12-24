@@ -24,7 +24,11 @@ func TestCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scripttest.Test(t, t.Context(), script.NewEngine(), []string{"COLLECT=" + bin, "CGRAPH_SESSIONS_TEST_COMMAND=1"}, "testdata/*.txtar")
+	env := []string{"COLLECT=" + bin, "CGRAPH_SESSIONS_TEST_COMMAND=1"}
+	if dir := os.Getenv("CGRAPH_COVER_DIR"); dir != "" {
+		env = append(env, "GOCOVERDIR="+dir)
+	}
+	scripttest.Test(t, t.Context(), script.NewEngine(), env, "testdata/*.txtar")
 }
 
 func TestSnapshot(t *testing.T) {
