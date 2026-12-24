@@ -36,3 +36,55 @@ Python, Go and Rust are read down to functions and types. Other files count as w
 [Changelog](CHANGELOG.md)
 
 MIT licensed.
+
+## Coding sessions and swarms
+
+Join local agent logs to the live map with the optional Go 1.25+ collector.
+Build both commands from this checkout. Pass the indexed repository name, its
+checkout, and only the Claude Code project directory or Codex rollouts you want.
+
+```sh
+cargo build --locked -p cgraph
+(cd tools/cgraph-sessions && go install .)
+dir=$(mktemp -d)
+cgraph-sessions -repo shop -root /work/shop -root /work/shop-feature \
+    /path/to/claude-project /path/to/rollout.jsonl >"$dir/shop.json"
+target/debug/cgraph -C /work/shop serve --sessions "$dir/shop.json"
+```
+
+Repeat `--root` for worktrees, including ones since removed. Each root must belong
+to the same repository. A directory includes all its JSONL files. The collector
+trusts that selection. Keep the snapshot private. It contains session IDs, agent
+names, times, tool categories and outcomes, token counts, relative edit paths,
+send endpoints and candidate Git object IDs.
+It omits prompts, message bodies, commands and file contents. The server reads
+it at startup, accepts only loopback with no extra hosts, and excludes sessions
+from static exports. It reloads changes unless started with `--no-watch` or
+`--frozen`.
+
+For continuous updates, run the collector with `-watch "$dir/shop.json"`
+before the input paths and omit the output redirection. Leave it running
+in another terminal. See [cgraph-sessions](tools/cgraph-sessions) for live
+`ccobserve` streams and their coverage limits.
+
+On **Map**, turn on **Agents**. Select a badge to highlight edited files
+(solid green) and teammates connected by recorded sends (dashed blue).
+The side panel lists sessions even when they have no visible connection.
+Replay shows edits and sends through the selected time. Agents leave the
+code layout, heat and dependency counts unchanged.
+
+Open **Sessions** to replay tool activity, failures and token usage on the
+session clock. Select an agent and follow **Swarm timeline** to its group.
+
+On **Swarms**, select an agent to see its sends, edited files
+and commit IDs. Follow a file or expand a commit to return to the code map.
+**Coding sessions** in the inspector links back to the agents.
+
+- Claude Code uses session and worker IDs, successful Edit, MultiEdit and Write
+  tool results, and SendMessage results with a unique recipient in that session.
+  A send does not establish delivery. Unresolved recipients are counted separately.
+- Codex uses thread parent metadata and native patch and command completion
+  events. Rollouts without these events may show only the session span.
+- Edits match current files by relative path. They do not establish which
+  function changed. A full commit ID in tool output links to indexed changes
+  without attributing authorship. Shell edits and abbreviated IDs are omitted.
