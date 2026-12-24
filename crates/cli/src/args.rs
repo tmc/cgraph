@@ -130,6 +130,9 @@ pub enum Command {
         /// Host name to answer to, besides localhost and plain addresses
         #[arg(long, value_name = "NAME")]
         allow_host: Vec<String>,
+        /// Local snapshot from cgraph-sessions (loopback only)
+        #[arg(long)]
+        sessions: Option<PathBuf>,
         /// Do not follow new commits
         #[arg(long)]
         no_watch: bool,

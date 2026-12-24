@@ -21,6 +21,7 @@ pub const HISTORY_ROWS: usize = 60;
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route("/api/overview", get(overview))
+        .route("/api/sessions", get(sessions))
         .route("/api/map", get(map))
         .route("/api/hot", get(hot))
         .route("/api/detail", get(detail))
@@ -103,6 +104,11 @@ type Ctx = State<Arc<App>>;
 
 async fn overview(State(app): Ctx, Query(p): Query<Params>) -> Reply {
     answer(app, move |m| Ok(m.overview(p.half_life()))).await
+}
+
+async fn sessions(State(app): Ctx) -> Reply {
+    let snapshot = app.sessions.read().expect("no panics while held").clone();
+    answer(app, move |m| Ok(snapshot.map(|s| s.view(m)))).await
 }
 
 async fn map(State(app): Ctx, Query(p): Query<Params>) -> Reply {

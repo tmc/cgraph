@@ -7,6 +7,7 @@
 mod api;
 mod assets;
 mod export;
+mod sessions;
 
 pub use export::export;
 
@@ -35,12 +36,15 @@ pub struct Config {
     /// Follow the indexed repositories as their refs move.
     pub watch: bool,
     pub poll: Duration,
+    /// Optional local session snapshot.
+    pub sessions: Option<std::path::PathBuf>,
 }
 
 /// What browsers are told when something new is published.
 #[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct Tick {
     pub generation: i64,
+    pub session_revision: u64,
     /// Ids of nodes changed by commits that were not there before.
     pub pulse: Vec<String>,
 }
@@ -48,15 +52,26 @@ pub struct Tick {
 pub struct App {
     /// With the generation it was loaded at.
     model: RwLock<(i64, Arc<Model>)>,
+    sessions: RwLock<Option<Arc<sessions::Sessions>>>,
     tick: watch::Sender<Tick>,
     allowed_hosts: Vec<String>,
 }
 
 impl App {
     pub fn new(generation: i64, model: Model, allowed_hosts: Vec<String>) -> Arc<App> {
+        Self::with_sessions(generation, model, allowed_hosts, None)
+    }
+
+    fn with_sessions(
+        generation: i64,
+        model: Model,
+        allowed_hosts: Vec<String>,
+        sessions: Option<Arc<sessions::Sessions>>,
+    ) -> Arc<App> {
         Arc::new(App {
+            sessions: RwLock::new(sessions),
             model: RwLock::new((generation, Arc::new(model))),
-            tick: watch::Sender::new(Tick { generation, pulse: vec![] }),
+            tick: watch::Sender::new(Tick { generation, ..Tick::default() }),
             allowed_hosts,
         })
     }
@@ -69,7 +84,10 @@ impl App {
     pub fn publish(&self, generation: i64, model: Model) {
         let pulse = pulse(&self.model().1, &model);
         *self.model.write().expect("no panics while held") = (generation, Arc::new(model));
-        self.tick.send_replace(Tick { generation, pulse });
+        self.tick.send_modify(|tick| {
+            tick.generation = generation;
+            tick.pulse = pulse;
+        });
     }
 }
 
@@ -94,7 +112,19 @@ fn pulse(old: &Model, new: &Model) -> Vec<String> {
 pub fn serve(config: Config, ready: impl FnOnce(SocketAddr)) -> Result<()> {
     let mut store = cgraph_store::open_read_only(&config.store)?;
     let generation = store.generation()?;
-    let app = App::new(generation, Model::load(store.as_mut())?, config.allowed_hosts.clone());
+    let model = Model::load(store.as_mut())?;
+    let mut modified = None;
+    let sessions = if let Some(path) = &config.sessions {
+        anyhow::ensure!(
+            config.addr.ip().is_loopback() && config.allowed_hosts.is_empty(),
+            "sessions require a loopback address and no extra hosts"
+        );
+        modified = Some(path.metadata()?.modified()?);
+        Some(Arc::new(sessions::Sessions::load(path, &model)?))
+    } else {
+        None
+    };
+    let app = App::with_sessions(generation, model, config.allowed_hosts.clone(), sessions);
 
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     runtime.block_on(async {
@@ -104,7 +134,7 @@ pub fn serve(config: Config, ready: impl FnOnce(SocketAddr)) -> Result<()> {
         ready(listener.local_addr()?);
         std::thread::spawn({
             let (app, config) = (app.clone(), config.clone());
-            move || follow(&app, &config, store, generation)
+            move || follow(&app, &config, store, generation, modified)
         });
         let stop = async {
             let _ = tokio::signal::ctrl_c().await;
@@ -119,7 +149,13 @@ pub fn serve(config: Config, ready: impl FnOnce(SocketAddr)) -> Result<()> {
 }
 
 /// Reload whenever the store's generation moves, whoever moved it.
-fn follow(app: &App, config: &Config, mut store: Box<dyn Store>, mut seen: i64) {
+fn follow(
+    app: &App,
+    config: &Config,
+    mut store: Box<dyn Store>,
+    mut seen: i64,
+    mut modified: Option<std::time::SystemTime>,
+) {
     let mut troubles = HashMap::new();
     loop {
         std::thread::sleep(config.poll);
@@ -133,6 +169,20 @@ fn follow(app: &App, config: &Config, mut store: Box<dyn Store>, mut seen: i64) 
             if now != seen {
                 app.publish(now, Model::load(store.as_mut())?);
                 seen = now;
+            }
+            if config.watch
+                && let Some(path) = &config.sessions
+            {
+                let stamp = path.metadata()?.modified()?;
+                if modified != Some(stamp) {
+                    let next = sessions::Sessions::load(path, &app.model().1)?;
+                    *app.sessions.write().expect("no panics while held") = Some(Arc::new(next));
+                    modified = Some(stamp);
+                    app.tick.send_modify(|tick| {
+                        tick.session_revision += 1;
+                        tick.pulse.clear();
+                    });
+                }
             }
             Ok(())
         };

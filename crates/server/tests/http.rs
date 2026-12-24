@@ -44,6 +44,7 @@ fn site_with(also: impl FnOnce(&mut dyn cgraph_store::Store)) -> Site {
         store: store.clone(),
         addr: "127.0.0.1:0".parse().unwrap(),
         allowed_hosts: vec!["code.example".into()],
+        sessions: None,
         watch: true,
         poll: Duration::from_millis(50),
     };
@@ -257,4 +258,39 @@ fn an_export_is_complete_and_leaves_nothing_behind() {
         .collect();
     shards.sort();
     assert_eq!(shards, ["detail-0.json", "detail-mine.json"]);
+}
+
+#[test]
+fn sessions_are_local_and_only_expose_indexed_evidence() {
+    let site = site();
+    assert!(site.json("/api/sessions").is_null());
+    let path = site.scratch.dir.path().join("sessions.json");
+    let mut config = Config {
+        store: site.store.clone(),
+        addr: "127.0.0.1:0".parse().unwrap(),
+        allowed_hosts: vec!["example.com".into()],
+        sessions: Some(path.clone()),
+        watch: false,
+        poll: Duration::from_secs(60),
+    };
+    let serve = |cfg| cgraph_server::serve(cfg, |_| panic!("unexpected listener"));
+    assert!(serve(config.clone()).unwrap_err().to_string().contains("loopback"));
+    config.allowed_hosts.clear();
+    let mut snapshot = serde_json::json!({
+        "repo":"repo", "unresolved":0, "agents":[{
+            "id":"a", "name":"lead", "parent":"a", "start":1, "end":2,
+            "sends":[], "seen":["secret"], "edits":[{"path":"lib.py","time":1},{"path":"secret","time":2}]
+        }]
+    });
+    std::fs::write(&path, snapshot.to_string()).unwrap();
+    assert!(serve(config.clone()).unwrap_err().to_string().contains("cycle"));
+    snapshot["agents"][0]["parent"] = Value::Null;
+    std::fs::write(path, snapshot.to_string()).unwrap();
+    let (send, bound) = std::sync::mpsc::channel();
+    std::thread::spawn(move || cgraph_server::serve(config, |a| send.send(a).unwrap()).unwrap());
+    let local = Site { addr: bound.recv_timeout(Duration::from_secs(20)).unwrap(), ..site };
+    let data = local.json("/api/sessions");
+    assert_eq!(data["agents"][0]["edits"][0]["id"], "repo:lib.py");
+    assert_eq!(data["agents"][0]["unmapped"], 1);
+    assert!(!data.to_string().contains("secret"));
 }
