@@ -110,6 +110,13 @@ func (c commands) collect(log []byte, replay bool) (observation, error) {
 	if s.Repo != "shop" || len(s.Agents) != 1 || s.Unresolved != 0 {
 		return zero, fmt.Errorf("unexpected snapshot %s", data)
 	}
+	// A single corpus input may check several prefixes. Keep the last
+	// snapshot, and for differential tests only the candidate output.
+	if dst := os.Getenv("CGRAPH_SEED_SNAPSHOT"); dst != "" && (replay || c.observer == "") {
+		if err := os.WriteFile(dst, data, 0600); err != nil {
+			return zero, fmt.Errorf("save seed snapshot: %w", err)
+		}
+	}
 	return s.Agents[0], nil
 }
 
