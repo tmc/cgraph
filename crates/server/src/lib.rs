@@ -6,6 +6,7 @@
 
 mod api;
 mod assets;
+mod coverage;
 mod export;
 mod sessions;
 
@@ -38,6 +39,8 @@ pub struct Config {
     pub poll: Duration,
     /// Optional local session snapshot.
     pub sessions: Option<std::path::PathBuf>,
+    /// Optional local coverage run for the indexed revision.
+    pub coverage: Option<std::path::PathBuf>,
 }
 
 /// What browsers are told when something new is published.
@@ -52,6 +55,7 @@ pub struct Tick {
 pub struct App {
     /// With the generation it was loaded at.
     model: RwLock<(i64, Arc<Model>)>,
+    coverage: Option<coverage::Coverage>,
     sessions: RwLock<Option<Arc<sessions::Sessions>>>,
     tick: watch::Sender<Tick>,
     allowed_hosts: Vec<String>,
@@ -59,7 +63,7 @@ pub struct App {
 
 impl App {
     pub fn new(generation: i64, model: Model, allowed_hosts: Vec<String>) -> Arc<App> {
-        Self::with_sessions(generation, model, allowed_hosts, None)
+        Self::with_sessions(generation, model, allowed_hosts, None, None)
     }
 
     fn with_sessions(
@@ -67,8 +71,10 @@ impl App {
         model: Model,
         allowed_hosts: Vec<String>,
         sessions: Option<Arc<sessions::Sessions>>,
+        coverage: Option<coverage::Coverage>,
     ) -> Arc<App> {
         Arc::new(App {
+            coverage,
             sessions: RwLock::new(sessions),
             model: RwLock::new((generation, Arc::new(model))),
             tick: watch::Sender::new(Tick { generation, ..Tick::default() }),
@@ -124,7 +130,17 @@ pub fn serve(config: Config, ready: impl FnOnce(SocketAddr)) -> Result<()> {
     } else {
         None
     };
-    let app = App::with_sessions(generation, model, config.allowed_hosts.clone(), sessions);
+    let coverage = if let Some(dir) = &config.coverage {
+        anyhow::ensure!(
+            config.addr.ip().is_loopback() && config.allowed_hosts.is_empty(),
+            "coverage requires a loopback address and no extra hosts"
+        );
+        Some(coverage::Coverage::load(dir, &model)?)
+    } else {
+        None
+    };
+    let app =
+        App::with_sessions(generation, model, config.allowed_hosts.clone(), sessions, coverage);
 
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     runtime.block_on(async {

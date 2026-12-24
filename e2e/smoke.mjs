@@ -45,9 +45,14 @@ git("checkout", "-q", "main");
 
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 let server, files;
+async function newPage(options) {
+  const page = await browser.newPage(options);
+  if (process.env.JS_REPORT) await (await import("./coverage.mjs")).track(page);
+  return page;
+}
 
 async function open(base, size = { width: 1360, height: 850 }, options = {}) {
-  const page = await browser.newPage({ viewport: size, ...options });
+  const page = await newPage({ viewport: size, ...options });
   page.problems = [];
   page.on("pageerror", (e) => page.problems.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") page.problems.push(m.text()); });
@@ -60,6 +65,7 @@ async function tour(base, name) {
   const page = await open(base);
   await page.waitForFunction(() => window.cgraph?.settled && document.querySelectorAll(".rank li").length > 0);
   assert.equal(await page.locator("#swarms").isVisible(), name === "live");
+  assert.equal(await page.locator("#coverage").isVisible(), name === "live");
   const lit = await page.evaluate(() => {
     // The frame has to be read in the same task that draws it.
     const g = window.cgraph, gl = g.gl, w = g.glCanvas.width, h = g.glCanvas.height;
@@ -125,6 +131,7 @@ async function tour(base, name) {
   await page.mouse.move(edge.x - 196, 400, { steps: 4 });
   await page.mouse.up();
   assert.ok(Math.abs(await panel() - 560) < 6, `the panel is ${await panel()} wide`);
+  await page.collect?.();
   await page.reload();
   await page.getByRole("heading", { name: "checkout", exact: true }).waitFor();
   assert.ok(Math.abs(await panel() - 560) < 6, "its width is remembered");
@@ -163,13 +170,24 @@ try {
     { ...lead, parent: "lead", id: "worker", name: "Worker", edits: [{ path: "price.py", time: clock - 3 }],
       seen: [git("rev-parse", "HEAD").toString().trim()] },
   ] };
-  server = spawn(cgraph, ["-C", repo, "serve", "--sessions", sessions, "--port", "0"], { stdio: ["ignore", "pipe", "inherit"] });
+  const capture = { collector: "shop", unit: "lines", build: "fixture", scope: "run", missing: false, files: { "price.py": [[2,2,1,0],[5,5,1,1]] } };
+  writeFileSync(join(scratch, "coverage.json"), JSON.stringify({ v: 1, repo: "shop", revision: git("rev-parse", "HEAD").toString().trim(),
+    captures: [capture, { ...capture, scope: "replay", seed: "single", test: "TestPrice", files: { "price.py": [[2,2,1,1]] } }] }));
+  server = spawn(cgraph, ["-C", repo, "serve", "--sessions", sessions, "--coverage", scratch, "--port", "0"], { stdio: ["ignore", "pipe", "inherit"] });
   const base = await new Promise((done, fail) => {
     server.on("exit", (code) => fail(new Error(`serve exited with ${code}`)));
     server.stdout.on("data", (d) => { const m = /http:\/\/[^\s]+/.exec(d); if (m) done(m[0]); });
   });
   await tour(base, "live");
   const swarm = await open(base);
+  await swarm.locator("#coverage").click();
+  await swarm.getByLabel("Changed at tip").check();
+  await swarm.getByLabel("Symbol gaps").check();
+  await swarm.getByText("price.py::total", { exact: true }).waitFor();
+  await swarm.locator(".captures a").last().click();
+  await swarm.locator(".covrows a").filter({ hasText: "::total" }).click();
+  await swarm.locator("#panel").getByText("1/1 lines", { exact: true }).waitFor();
+  assert.equal(await swarm.evaluate(() => typeof window.cgraph.drawCoverage), "function");
   await swarm.locator("#agents").click();
   await swarm.getByText("No sessions yet.").waitFor();
   writeFileSync(sessions, JSON.stringify(initial));
@@ -222,11 +240,13 @@ try {
   await page.getByLabel("Only hot").check();
   const left = await page.evaluate(() => { const g = window.cgraph; return g.map.nodes.filter((_, i) => g.kind[i] === 2 && g.shown(i)).map((n) => n.name).sort(); });
   assert.deepEqual(left, ["checkout", "tax", "total"]);
+  await page.locator("#coverage").click();
+  await page.getByText("Index changed. Capture coverage again.").waitFor();
   assert.deepEqual(page.problems, []);
   await page.close();
 
   // A commit that lands after the page has its data but before it hears any news.
-  const late = await browser.newPage();
+  const late = await newPage();
   await late.route("**/api/events", async (route) => {
     const before = (await (await fetch(`${base}/api/overview`)).json()).generated_from[0].commits;
     commit({ "late.py": "def late():\n    return 1\n" }, "Slip in");
@@ -238,7 +258,7 @@ try {
   await late.close();
 
   // The connection drops while a refresh is loading: it has to be tried again without news.
-  const flaky = await browser.newPage();
+  const flaky = await newPage();
   await flaky.goto(base);
   await flaky.waitForFunction(() => window.cgraph?.settled && document.getElementById("live").className === "on");
   let dropped = 0;
@@ -250,7 +270,7 @@ try {
   await flaky.close();
 
   // Answers that arrive after the question has changed.
-  const slow = await browser.newPage();
+  const slow = await newPage();
   const held = [];
   const hold = (route) => new Promise((done) => held.push(async () => { await route.continue(); done(); }));
   const release = async (path) => { const answered = slow.waitForResponse(path); await held.shift()(); await (await answered).finished(); await slow.waitForTimeout(100); };
@@ -288,7 +308,7 @@ try {
   await small.close();
 
   // Without WebGL the rest still has to work.
-  const plain = await browser.newPage();
+  const plain = await newPage();
   await plain.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind === "webgl2" ? null : get.call(this, kind, ...a); }; });
   await plain.goto(base);
   await plain.getByText("WebGL 2 is not available").waitFor();

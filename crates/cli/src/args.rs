@@ -133,6 +133,9 @@ pub enum Command {
         /// Local snapshot from cgraph-sessions (loopback only)
         #[arg(long)]
         sessions: Option<PathBuf>,
+        /// Local fuzztape run directory for the indexed trunk (loopback only)
+        #[arg(long, value_name = "DIR")]
+        coverage: Option<PathBuf>,
         /// Do not follow new commits
         #[arg(long)]
         no_watch: bool,

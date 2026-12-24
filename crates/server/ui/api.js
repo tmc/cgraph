@@ -19,6 +19,7 @@ async function get(url) {
 const live = {
   isStatic: false,
   sessions: () => get("api/sessions"),
+  coverage: () => get("api/coverage"),
   overview: (halfLife) => get(`api/overview?half_life_days=${halfLife}`),
   map: () => get("api/map"),
   hot: (o) => get(`api/hot?${new URLSearchParams(o)}`),
@@ -73,6 +74,7 @@ const file = (name) => {
 const exported = {
   isStatic: true,
   sessions: async () => null,
+  coverage: async () => null,
   overview: () => file("overview"),
   map: () => file("map"),
   async hot({ lens, level, q, limit }) {

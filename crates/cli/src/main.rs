@@ -203,7 +203,7 @@ fn run(cli: Cli) -> Result<bool> {
         }
         Command::Mcp => mcp::run(&target, cli.frozen)?,
         #[cfg(feature = "serve")]
-        Command::Serve { host, port, allow_host, no_watch, sessions } => {
+        Command::Serve { host, port, allow_host, no_watch, sessions, coverage } => {
             if !cli.frozen {
                 target.refresh()?;
             }
@@ -218,6 +218,7 @@ fn run(cli: Cli) -> Result<bool> {
                 addr: std::net::SocketAddr::new(host, port),
                 allowed_hosts: allow_host,
                 sessions,
+                coverage,
                 watch: !no_watch && !cli.frozen,
                 poll: std::time::Duration::from_secs(2),
             };

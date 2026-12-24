@@ -1,3 +1,4 @@
+import { coveragePage, coverageDetail, coverageLayer } from "./coverage.js";
 import { sessionMap } from "./constellation.js";
 import { agentLayer, observers, sessionLinks, swarmsPage } from "./sessions.js";
 import { api } from "./api.js";
@@ -34,7 +35,7 @@ const failure = (e) => h("p", { class: "empty" }, e.message);
 
 async function start() {
   try {
-    [state.overview, state.map, state.timeline, state.sessions] = await Promise.all([api.overview(state.halfLife), api.map(), api.timeline(), api.sessions()]);
+    [state.overview, state.map, state.timeline, state.sessions, state.coverage] = await Promise.all([api.overview(state.halfLife), api.map(), api.timeline(), api.sessions(), api.coverage()]);
   } catch (e) {
     $("page").hidden = false;
     $("map").hidden = true;
@@ -71,6 +72,7 @@ async function start() {
 const insets = () => (innerWidth > 900 ? { left: 0, right: 0, top: 62, bottom: 100 } : { left: 0, right: 0, top: 88, bottom: 84 });
 
 function header() {
+  $("coverage").hidden = !state.coverage;
   $("sessions").hidden = $("swarms").hidden = !state.sessions;
   const repos = state.overview.generated_from;
   const one = repos[0];
@@ -88,9 +90,9 @@ async function refresh(tick, sessionsOnly) {
     if (["agents", "map", "sessions", "swarms"].includes(name)) route();
     return;
   }
-  const [overview, map, timeline, sessions] = await Promise.all([api.overview(state.halfLife), api.map(), api.timeline(), api.sessions()]);
+  const [overview, map, timeline, sessions, coverage] = await Promise.all([api.overview(state.halfLife), api.map(), api.timeline(), api.sessions(), api.coverage()]);
   const wasNow = state.view && state.view.time >= state.map.latest;
-  Object.assign(state, { overview, map, timeline, sessions });
+  Object.assign(state, { overview, map, timeline, sessions, coverage });
   header();
   if (state.view) {
     if (wasNow) state.view.time = map.latest;
@@ -112,7 +114,7 @@ function route() {
   document.querySelectorAll("nav a").forEach((a) => {
     if (a.getAttribute("href") === `#/${agents ? "map" : name}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  const pages = { hot: hotPage, branches: branchesPage, flow: flowPage, sessions: () => sessionMap($("page"), state.sessions, id), swarms: () => swarmsPage($("page"), state.sessions, id) };
+  const pages = { coverage: () => coveragePage($("page"), state.coverage, id), hot: hotPage, branches: branchesPage, flow: flowPage, sessions: () => sessionMap($("page"), state.sessions, id), swarms: () => swarmsPage($("page"), state.sessions, id) };
   const page = pages[name];
   $("page").classList.toggle("session-page", name === "sessions");
   $("map").hidden = !!page;
@@ -125,6 +127,7 @@ function route() {
     if (state.view) {
       if (agents) state.agents = true;
       $("agents")?.setAttribute("aria-pressed", String(!!state.agents));
+      coverageLayer(state.view, state.coverage);
       agentLayer(state.view, state.agents && state.sessions, agents && id, agents && $("panel"));
     }
     if (agents) {
@@ -308,6 +311,7 @@ async function detailPanel(id) {
     away ? h("p", { class: "dim" }, `The map leaves out ${count(away)} of the ${count(d.used_by.length + d.uses.length)} listed here.`) : null,
     d.versions.length ? h("p", {}, `Locked at ${d.versions.join(", ")}`) : null,
     d.in_flight_on.length ? h("p", { class: "note" }, `Being changed on ${d.in_flight_on.join(", ")}`) : null,
+    coverageDetail(state.coverage, d.id),
     sessionLinks(state.sessions, d),
     blast ? section("Blast radius", h("p", {}, `A change here could reach ${count(blast)} ${blast === 1 ? "place" : "places"}.`), steps(d.blast_radius)) : null,
     d.children.length ? section(`Contains (${count(d.children.length)})`, h("ul", { class: "links" }, more(d.children, 12, (c) =>

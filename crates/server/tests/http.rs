@@ -44,6 +44,7 @@ fn site_with(also: impl FnOnce(&mut dyn cgraph_store::Store)) -> Site {
         store: store.clone(),
         addr: "127.0.0.1:0".parse().unwrap(),
         allowed_hosts: vec!["code.example".into()],
+        coverage: None,
         sessions: None,
         watch: true,
         poll: Duration::from_millis(50),
@@ -269,6 +270,7 @@ fn sessions_are_local_and_only_expose_indexed_evidence() {
         store: site.store.clone(),
         addr: "127.0.0.1:0".parse().unwrap(),
         allowed_hosts: vec!["example.com".into()],
+        coverage: None,
         sessions: Some(path.clone()),
         watch: false,
         poll: Duration::from_secs(60),
@@ -293,4 +295,46 @@ fn sessions_are_local_and_only_expose_indexed_evidence() {
     assert_eq!(data["agents"][0]["edits"][0]["id"], "repo:lib.py");
     assert_eq!(data["agents"][0]["unmapped"], 1);
     assert!(!data.to_string().contains("secret"));
+}
+
+#[test]
+fn coverage_is_bound_to_indexed_sources() {
+    let site = site();
+    assert!(site.json("/api/coverage").is_null());
+    let dir = site.scratch.dir.path();
+    let path = dir.join("coverage.json");
+    let mut config = Config {
+        store: site.store.clone(),
+        addr: "127.0.0.1:0".parse().unwrap(),
+        allowed_hosts: vec!["example.com".into()],
+        coverage: Some(dir.to_owned()),
+        sessions: None,
+        watch: false,
+        poll: Duration::from_secs(60),
+    };
+    let serve = |cfg| cgraph_server::serve(cfg, |_| panic!("unexpected listener"));
+    assert!(serve(config.clone()).unwrap_err().to_string().contains("loopback"));
+    config.allowed_hosts.clear();
+    let mut data = serde_json::json!({"v":1,"repo":"repo","revision":"wrong","captures":[{
+        "collector":"go","unit":"statements","build":"test","scope":"replay","seed":"first",
+        "missing":false,"files":{"lib.py":[[2,2,1,2]],"secret":[[1,1,1,1]]}
+    }]});
+    std::fs::write(&path, data.to_string()).unwrap();
+    assert!(serve(config.clone()).unwrap_err().to_string().contains("revision"));
+    let revision =
+        cgraph_store::open_read_only(&site.store).unwrap().repos().unwrap()[0].trunk.unwrap();
+    data["revision"] = revision.to_string().into();
+    std::fs::write(&path, data.to_string()).unwrap();
+    assert!(serve(config.clone()).unwrap_err().to_string().contains("span"));
+    data["captures"][0]["files"]["lib.py"][0][3] = 0.into();
+    std::fs::write(path, data.to_string()).unwrap();
+    let (send, bound) = std::sync::mpsc::channel();
+    std::thread::spawn(move || cgraph_server::serve(config, |a| send.send(a).unwrap()).unwrap());
+    let local = Site { addr: bound.recv_timeout(Duration::from_secs(20)).unwrap(), ..site };
+    let response = local.json("/api/coverage");
+    assert!(!response.to_string().contains("secret"));
+    let row = &response["captures"][0];
+    assert_eq!(row["total"], 1);
+    assert_eq!(row["unmapped"], 1);
+    assert_eq!(row["nodes"]["repo:lib.py::helper"]["missed"][0], 2);
 }

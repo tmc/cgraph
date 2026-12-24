@@ -88,3 +88,25 @@ and commit IDs. Follow a file or expand a commit to return to the code map.
 - Edits match current files by relative path. They do not establish which
   function changed. A full commit ID in tool output links to indexed changes
   without attributing authorship. Shell edits and abbreviated IDs are omitted.
+
+## Local coverage
+
+Use a run directory produced by fuzztape-cover for the indexed repository
+name and exact trunk commit. To inspect a branch, use a separate index.
+
+    cgraph --db review.db index --trunk "$(git branch --show-current)"
+    cgraph --db review.db --frozen serve --coverage /path/to/run
+
+Coverage shows indexed totals per collector. Select a full run or isolated
+seed, filter by changes in the tip commit and symbol gaps, then follow a
+file or symbol to the map. Rings show full, partial and zero coverage.
+Unmeasured nodes have no ring. Counts on files include all mapped spans.
+Symbols receive only the spans they fully contain, choosing the innermost
+match. Languages without a parser have file totals only. Missed numbers
+are span start lines. A multi-statement Go block can have one start line.
+
+The server reads coverage.json once, requires loopback without extra hosts
+and hides stale counts after the indexed trunk moves. Static exports omit
+coverage data. For browser statement coverage set JS_REPORT to an absolute
+output filename when running the e2e smoke test. Only completed layout
+workers report their counters.

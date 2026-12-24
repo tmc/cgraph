@@ -11,6 +11,7 @@ pub const FILES: &[(&str, &str, &[u8])] = &[
         "text/javascript; charset=utf-8",
         include_bytes!("../ui/constellation.js"),
     ),
+    ("coverage.js", "text/javascript; charset=utf-8", include_bytes!("../ui/coverage.js")),
     ("sessions.js", "text/javascript; charset=utf-8", include_bytes!("../ui/sessions.js")),
     ("api.js", "text/javascript; charset=utf-8", include_bytes!("../ui/api.js")),
     ("graph.js", "text/javascript; charset=utf-8", include_bytes!("../ui/graph.js")),
