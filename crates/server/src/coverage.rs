@@ -15,6 +15,42 @@ pub(crate) struct Coverage {
     repo: String,
     revision: String,
     captures: Vec<Capture>,
+    #[serde(default)]
+    links: Vec<Link>,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Link {
+    from: String,
+    to: String,
+    kind: String,
+    seed: Option<String>,
+}
+
+impl Link {
+    fn validate(&self, captures: &[Capture]) -> Result<()> {
+        match self.kind.as_str() {
+            "import" => ensure!(self.seed.is_none(), "imports are static"),
+            "snapshot" | "http" => ensure!(self.seed.is_some(), "handoff needs a seed"),
+            _ => anyhow::bail!("unknown coverage link"),
+        }
+        let endpoint = |file: &String| {
+            captures.iter().find(|c| {
+                c.seed == self.seed
+                    && c.files.get(file).is_some_and(|rows| {
+                        self.seed.is_none() || rows.iter().any(|span| span[3] > 0)
+                    })
+            })
+        };
+        let a = endpoint(&self.from).context("missing coverage link source")?;
+        let b = endpoint(&self.to).context("missing coverage link destination")?;
+        ensure!(
+            self.seed.is_none() || a.package == b.package && a.test == b.test,
+            "different coverage inputs"
+        );
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]
@@ -87,6 +123,9 @@ impl Coverage {
                 );
             }
         }
+        for link in &data.links {
+            link.validate(&data.captures)?;
+        }
         Ok(data)
     }
 
@@ -156,6 +195,11 @@ impl Coverage {
                 "unmapped":unmapped,"hit":hit,"total":total,"nodes":rows})
             })
             .collect();
-        json!({"repo":self.repo,"revision":self.revision,"changed":changed,"captures":captures})
+        let links: Vec<_> = self
+            .links
+            .iter()
+            .filter(|link| files.contains_key(&link.from) && files.contains_key(&link.to))
+            .collect();
+        json!({"repo":self.repo,"revision":self.revision,"changed":changed,"captures":captures,"links":links})
     }
 }

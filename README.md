@@ -110,3 +110,11 @@ and hides stale counts after the indexed trunk moves. Static exports omit
 coverage data. For browser statement coverage set JS_REPORT to an absolute
 output filename when running the e2e smoke test. Only completed layout
 workers report their counters.
+
+The polyglot coverage example in fuzztape-examples also runs each seed
+through the collector, the Rust sessions endpoint and a fresh browser.
+The revision and seed identify the three captures. Select a seed to see
+its observed snapshot and HTTP handoffs. Map rings combine collectors for
+that input while file counts keep their native units. Static JavaScript
+imports appear on the suite view. A handoff records a checked boundary,
+not an attribution of every covered line to a particular request.

@@ -335,12 +335,29 @@ fn coverage_is_bound_to_indexed_sources() {
         "scope":"run","missing":true,"files":{}}));
     std::fs::write(&path, bad.to_string()).unwrap();
     assert!(serve(config.clone()).unwrap_err().to_string().contains("unit"));
+    data["links"] =
+        serde_json::json!([{"from":"lib.py","to":"secret","kind":"http","seed":"first"}]);
+    std::fs::write(&path, data.to_string()).unwrap();
+    assert!(serve(config.clone()).unwrap_err().to_string().contains("link source"));
+    data["links"] =
+        serde_json::json!([{"from":"secret","to":"secret","kind":"snapshot","seed":"other"}]);
+    std::fs::write(&path, data.to_string()).unwrap();
+    assert!(serve(config.clone()).unwrap_err().to_string().contains("link source"));
+    data["captures"].as_array_mut().unwrap().push(serde_json::json!({
+        "collector":"js","unit":"statements","build":"browser","scope":"replay","seed":"first",
+        "missing":false,"files":{"app.py":[[1,1,1,1]],"lib.py":[[2,2,1,1]]}
+    }));
+    data["links"] = serde_json::json!([
+        {"from":"lib.py","to":"app.py","kind":"http","seed":"first"},
+        {"from":"lib.py","to":"secret","kind":"snapshot","seed":"first"}
+    ]);
     std::fs::write(path, data.to_string()).unwrap();
     let (send, bound) = std::sync::mpsc::channel();
     std::thread::spawn(move || cgraph_server::serve(config, |a| send.send(a).unwrap()).unwrap());
     let local = Site { addr: bound.recv_timeout(Duration::from_secs(20)).unwrap(), ..site };
     let response = local.json("/api/coverage");
     assert!(!response.to_string().contains("secret"));
+    assert_eq!(response["links"].as_array().unwrap().len(), 1);
     let row = &response["captures"][0];
     assert_eq!(row["total"], 1);
     assert_eq!(row["unmapped"], 1);

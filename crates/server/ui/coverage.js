@@ -1,7 +1,7 @@
 import { h } from "./charts.js";
 
 let selected = 0, rings = true;
-const label = c => c.collector + " · " + (c.seed ? c.test + " / " + c.seed : "full run");
+const label = c => c.collector + " · " + (c.seed ? c.test + " / " + c.seed : "suite");
 const score = (c, row) => row?.total ? row.hit + "/" + row.total + " " + c.unit : "Unmeasured";
 const missed = row => row?.missed.length ? "Missed starts · " + row.missed.slice(0, 12).join(", ") + (row.missed.length > 12 ? " …" : "") : "";
 
@@ -20,6 +20,13 @@ export function coveragePage(page, data, id) {
   page.append(h("p", { class: "path" }, data.repo + " · " + data.revision.slice(0, 12) + " · indexed files only"),
     h("div", { class: "captures" }, cards));
   if (c.missing) return;
+  const links = data.links.filter(edge => edge.seed === c.seed);
+  if (links.length) {
+    const file = path => h("a", { class: "id", href: "#/map/" + encodeURIComponent(data.repo + ":" + path) }, path);
+    page.append(h("details", { open: !!c.seed },
+      h("summary", {}, c.seed ? "Observed handoffs · " + c.seed : "Static imports"),
+      links.map(edge => h("p", {}, file(edge.from), " → " + edge.kind + " → ", file(edge.to)))));
+  }
   const rows = h("ul", { class: "covrows" });
   const query = h("input", { type: "search", placeholder: "Filter path or symbol", oninput: render });
   const changes = h("input", { type: "checkbox", onchange: render });
@@ -57,11 +64,26 @@ export function coverageDetail(data, id) {
 export function coverageLayer(view, data) {
   view.drawCoverage = null;
   if (!rings || !data || data.stale) return;
-  const points = Object.entries(data.captures[selected].nodes).map(([key, row]) => [view.index.get(key), row]);
+  const active = data.captures[selected];
+  const peers = data.captures.filter(c => c.seed === active.seed && c.test === active.test && c.package === active.package);
+  const points = peers.flatMap(c => Object.entries(c.nodes).map(([key, row]) => [view.index.get(key), row]));
+  const links = data.links.filter(edge => edge.seed === active.seed).map(edge => ({
+    a: view.index.get(data.repo + ":" + edge.from), b: view.index.get(data.repo + ":" + edge.to), kind: edge.kind,
+  }));
   view.drawCoverage = ctx => {
     const { x, y, scale } = view.camera;
     ctx.save();
     ctx.lineWidth = 2;
+    for (const { a, b, kind } of links) {
+      if (a == null || b == null || !view.shown(a) || !view.shown(b)) continue;
+      ctx.strokeStyle = kind === "import" ? "#a9b4c680" : kind === "http" ? "#71cfff" : "#b5fa73";
+      ctx.setLineDash(kind === "import" ? [3, 4] : []);
+      ctx.beginPath();
+      ctx.moveTo(x + view.x[a] * scale, y + view.y[a] * scale);
+      ctx.lineTo(x + view.x[b] * scale, y + view.y[b] * scale);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
     for (const [i, row] of points) {
       if (i == null || !view.shown(i)) continue;
       ctx.strokeStyle = row.hit === row.total ? "#68d6aa" : row.hit ? "#ffc24d" : "#ff786a";
