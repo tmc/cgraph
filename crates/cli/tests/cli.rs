@@ -290,11 +290,15 @@ fn mcp_with(r: &Repo, args: &[&str], messages: &[Value]) -> Vec<Value> {
         .spawn()
         .unwrap();
     let mut input = child.stdin.take().unwrap();
-    for m in messages {
-        writeln!(input, "{m}").unwrap();
-    }
-    drop(input);
-    let text = ok(child.wait_with_output().unwrap());
+    // A reply can fill the output pipe before we finish writing requests.
+    let text = std::thread::scope(|scope| {
+        scope.spawn(move || {
+            for m in messages {
+                writeln!(input, "{m}").unwrap();
+            }
+        });
+        ok(child.wait_with_output().unwrap())
+    });
     text.lines().map(|l| serde_json::from_str(l).unwrap()).collect()
 }
 
