@@ -327,6 +327,14 @@ fn coverage_is_bound_to_indexed_sources() {
     std::fs::write(&path, data.to_string()).unwrap();
     assert!(serve(config.clone()).unwrap_err().to_string().contains("span"));
     data["captures"][0]["files"]["lib.py"][0][3] = 0.into();
+    let mut bad = data.clone();
+    bad["captures"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({"collector":"go","unit":"lines","build":"test",
+        "scope":"run","missing":true,"files":{}}));
+    std::fs::write(&path, bad.to_string()).unwrap();
+    assert!(serve(config.clone()).unwrap_err().to_string().contains("unit"));
     std::fs::write(path, data.to_string()).unwrap();
     let (send, bound) = std::sync::mpsc::channel();
     std::thread::spawn(move || cgraph_server::serve(config, |a| send.send(a).unwrap()).unwrap());

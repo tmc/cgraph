@@ -57,6 +57,7 @@ impl Coverage {
         ensure!(data.v == 1 && !data.captures.is_empty(), "invalid coverage projection");
         ensure!(data.matches(model), "coverage revision must match the indexed repository trunk");
         let mut ids = HashSet::new();
+        let mut units = BTreeMap::new();
         for c in &data.captures {
             ensure!(
                 !c.collector.is_empty()
@@ -70,6 +71,8 @@ impl Coverage {
                     && c.seed.as_ref().is_none_or(|s| !s.is_empty()),
                 "invalid capture scope"
             );
+            let previous = units.insert((&c.collector, &c.build), &c.unit);
+            ensure!(previous.is_none_or(|u| u == &c.unit), "inconsistent coverage unit");
             ensure!(ids.insert((&c.collector, &c.build, &c.seed)), "duplicate coverage capture");
             ensure!(c.files.is_empty() == c.missing, "invalid coverage availability");
             for spans in c.files.values() {
