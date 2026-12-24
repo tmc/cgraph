@@ -62,35 +62,5 @@ export function coverageDetail(data, id) {
 }
 
 export function coverageLayer(view, data) {
-  view.drawCoverage = null;
-  if (!rings || !data || data.stale) return;
-  const active = data.captures[selected];
-  const peers = data.captures.filter(c => c.seed === active.seed && c.test === active.test && c.package === active.package);
-  const points = peers.flatMap(c => Object.entries(c.nodes).map(([key, row]) => [view.index.get(key), row]));
-  const links = data.links.filter(edge => edge.seed === active.seed).map(edge => ({
-    a: view.index.get(data.repo + ":" + edge.from), b: view.index.get(data.repo + ":" + edge.to), kind: edge.kind,
-  }));
-  view.drawCoverage = ctx => {
-    const { x, y, scale } = view.camera;
-    ctx.save();
-    ctx.lineWidth = 2;
-    for (const { a, b, kind } of links) {
-      if (!view.kind[a] || !view.kind[b] || !view.shown(a) || !view.shown(b)) continue;
-      ctx.strokeStyle = kind === "import" ? "#a9b4c680" : kind === "http" ? "#71cfff" : "#b5fa73";
-      ctx.setLineDash(kind === "import" ? [3, 4] : []);
-      ctx.beginPath();
-      ctx.moveTo(x + view.x[a] * scale, y + view.y[a] * scale);
-      ctx.lineTo(x + view.x[b] * scale, y + view.y[b] * scale);
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-    for (const [i, row] of points) {
-      if (!view.kind[i] || !view.shown(i)) continue;
-      ctx.strokeStyle = row.hit === row.total ? "#68d6aa" : row.hit ? "#ffc24d" : "#ff786a";
-      ctx.beginPath();
-      ctx.arc(x + view.x[i] * scale, y + view.y[i] * scale, Math.max(4, view.radius[i] * scale + 3), 0, 2 * Math.PI);
-      ctx.stroke();
-    }
-    ctx.restore();
-  };
+  view.setCoverage(data, rings && data && !data.stale ? data.captures[selected] : null);
 }

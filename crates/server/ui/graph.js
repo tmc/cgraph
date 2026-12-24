@@ -138,7 +138,8 @@ const HOT_LEAST = 20;
 const PACK_PAUSE = 400; // ms
 
 export class GraphView {
-  constructor(gl, labels, { onSelect, onHover }) {
+  constructor(gl, labels, { onSelect, onHover, layoutURL }) {
+    this.layoutURL = layoutURL ?? new URL("layout.js", import.meta.url);
     this.glCanvas = gl;
     this.labelCanvas = labels;
     this.onSelect = onSelect;
@@ -271,7 +272,7 @@ export class GraphView {
     } else if (!settled) this.fit(false);
     const id = ++this.jobs;
     this.worker?.terminate();
-    this.worker = new Worker(new URL("layout.js", import.meta.url));
+    this.worker = new Worker(this.layoutURL);
     this.touchedCamera = settled;
     this.worker.onmessage = ({ data }) => {
       if (data.id !== id) return;
@@ -352,7 +353,7 @@ export class GraphView {
     }
     const area = (list) => list.reduce((sum, r) => sum + r * r, 0);
     const shrink = Math.sqrt(area(radius) / area(this.cells.map((c) => home.radius[c])));
-    this.packer = new Worker(new URL("layout.js", import.meta.url));
+    this.packer = new Worker(this.layoutURL);
     this.packer.onmessage = ({ data }) => {
       if (!data.done) return;
       this.packer.terminate();
@@ -522,6 +523,40 @@ export class GraphView {
       if (i !== undefined) this.pulses.set(i, now);
     }
     this.dirty = true;
+  }
+
+  setCoverage(data, active) {
+    this.dirty = true;
+    this.drawCoverage = null;
+    if (!active) return;
+    const peers = data.captures.filter(c => c.seed === active.seed && c.test === active.test && c.package === active.package);
+    const points = peers.flatMap(c => Object.entries(c.nodes).map(([key, row]) => [this.index.get(key), row]));
+    const links = data.links.filter(edge => edge.seed === active.seed).map(edge => ({
+      a: this.index.get(data.repo + ":" + edge.from), b: this.index.get(data.repo + ":" + edge.to), kind: edge.kind,
+    }));
+    this.drawCoverage = ctx => {
+      const { x, y, scale } = this.camera;
+      ctx.save();
+      ctx.lineWidth = 2;
+      for (const { a, b, kind } of links) {
+        if (!this.kind[a] || !this.kind[b] || !this.shown(a) || !this.shown(b)) continue;
+        ctx.strokeStyle = kind === "import" ? "#a9b4c680" : kind === "http" ? "#71cfff" : "#b5fa73";
+        ctx.setLineDash(kind === "import" ? [3, 4] : []);
+        ctx.beginPath();
+        ctx.moveTo(x + this.x[a] * scale, y + this.y[a] * scale);
+        ctx.lineTo(x + this.x[b] * scale, y + this.y[b] * scale);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      for (const [i, row] of points) {
+        if (!this.kind[i] || !this.shown(i)) continue;
+        ctx.strokeStyle = row.hit === row.total ? "#68d6aa" : row.hit ? "#ffc24d" : "#ff786a";
+        ctx.beginPath();
+        ctx.arc(x + this.x[i] * scale, y + this.y[i] * scale, Math.max(4, this.radius[i] * scale + 3), 0, 2 * Math.PI);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
   }
 
   // ---- selection and camera ----
