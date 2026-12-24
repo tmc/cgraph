@@ -53,3 +53,29 @@ tools, explicit successful edit paths and candidate commit IDs. Worker IDs,
 recipient mappings, token counts and native Codex patch changes are absent
 from the event format. Use selected logs for those details. The collector
 never opens paths supplied as transcript metadata by the stream.
+
+## Generated tests
+
+The separate `verify` module uses Go 1.26 for fuzztape and fuzztape-ext.
+Run these commands from `tools/cgraph-sessions`.
+
+```sh
+go test ./...
+cd verify
+go test -count=1 -v ./...
+go test -run '^$' -fuzz '^FuzzReplay$' -fuzztime=100x -parallel=2
+go test -run '^$' -fuzz '^FuzzCodex$' -fuzztime=100x -parallel=2
+```
+
+The tests build local binaries in temporary directories and use synthetic
+logs. Replay compares native Claude results with the same calls passed
+through the pinned `ccobserve -replay` command. An independent model checks
+the common fields. A negative control drops a tool result and requires a
+mismatch. The Codex machine checks each rollout prefix against expected
+token increments, patch outcomes and parent metadata.
+
+Use `-count=1` after changing the collector because it runs as a child
+process. Reproduce a generated run with the seed printed by the test,
+for example `go test -run '^TestCodex$' -count=1 -fuzztape.seed=42`.
+Go fuzz coverage measures the driver. The subprocess outputs determine
+whether the checks pass.

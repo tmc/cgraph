@@ -21,6 +21,26 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
+  sessions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/cgraph-sessions
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: tools/cgraph-sessions/verify/go.mod
+          cache-dependency-path: tools/cgraph-sessions/**/go.sum
+      - run: go test -mod=readonly ./...
+      - run: |
+          cd verify
+          go test -mod=readonly -count=1 ./...
+          for target in FuzzCodex FuzzReplay; do
+            go test -mod=readonly -run '^$' -fuzz "^$target$" -fuzztime=100x -parallel=2
+          done
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 20
