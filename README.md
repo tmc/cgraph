@@ -62,6 +62,7 @@ to reuse a saved snapshot. The layer counts recorded edits per indexed
 file, without copying agents, tools, or transcript content. It can be
 combined with a matching coverage run. Use query parameters such as
 `map.html?seed=replay-0&node=shop%3Alib.py` to open at a seed and node.
+For blob URLs, use the same parameters after `#` instead of `?`.
 
 Review before sharing. Map data includes repository and symbol names,
 file paths, dependencies and activity times. Coverage adds test and seed

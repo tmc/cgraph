@@ -191,7 +191,8 @@ try {
   await host.route("**/*", route => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/host") return route.fulfill({ contentType: "text/html",
-      body: '<iframe sandbox="allow-scripts" src="map.html" width="360" height="420"></iframe>'.repeat(2) });
+      body: ["", "#seed=single&node=shop%3Aprice.py"].map(hash =>
+        `<iframe sandbox="allow-scripts" src="map.html${hash}" width="360" height="420"></iframe>`).join("") });
     if (path === "/map.html") return route.fulfill({ contentType: "text/html", body: html });
     requests.push(path);
     return route.abort();
@@ -199,6 +200,7 @@ try {
   await host.goto("https://example.test/host");
   const first = host.frameLocator("iframe").first(), second = host.frameLocator("iframe").last();
   await first.getByText(/1 files? with recorded edits/).waitFor();
+  await second.getByText(/shop 1\/1 lines/).waitFor();
   await first.locator("#search").fill("price.py");
   await first.locator("#search").press("Enter");
   await first.getByText(/1 recorded edits?/).waitFor();
@@ -206,7 +208,8 @@ try {
   await first.getByText(/shop 1\/1 lines/).waitFor();
   await first.locator("#focus").click();
   await first.getByText("Unfocus").waitFor();
-  assert.equal(await second.locator("#layer").inputValue(), "Session edits");
+  await first.locator("#layer").selectOption({ label: "Git activity" });
+  assert.equal(await second.locator("#layer").inputValue(), "TestPrice / single");
   assert.ok(await first.locator("#fit").isVisible());
   assert.deepEqual(requests, []);
   assert.deepEqual(failures, []);

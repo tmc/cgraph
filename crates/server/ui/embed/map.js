@@ -1,7 +1,7 @@
 // This module follows graph.js in the generated document. No host globals.
 const $ = id => document.getElementById(id);
 const { map, coverage, edits, layout } = JSON.parse($("data").textContent);
-const options = new URLSearchParams(location.search);
+const options = new URLSearchParams(location.search || location.hash.slice(1));
 const layer = $("layer"), search = $("search"), matches = $("matches");
 const groups = [null];
 for (const c of coverage?.captures ?? []) {
