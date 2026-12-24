@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; worker-src blob:; base-uri 'none'">
+<title>cgraph · code map</title>
+<style>
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0,1fr) auto; color-scheme: dark; background: #100e0d; color: #efe8e0; font: 14px/1.45 system-ui, sans-serif }
+header, footer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #191614; flex-wrap: wrap }
+header { border-bottom: 1px solid #3d3630 }
+strong { color: #ffc24d; margin-right: 4px }
+button, input, select { color: inherit; background: #231f1c; border: 1px solid #49413b; border-radius: 6px; padding: 6px 9px; font: inherit; min-width: 0 }
+button, select { cursor: pointer }
+button:hover, button:focus-visible { border-color: #ffc24d }
+input { flex: 1; min-width: 100px }
+select { max-width: 42% }
+main { position: relative; min-height: 0; overflow: hidden }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none }
+#matches { position: absolute; top: 0; left: 0; width: min(540px,100%); max-height: 100%; overflow: auto; background: #191614; padding: 8px }
+#matches button { display: block; text-align: left; width: 100%; overflow-wrap: anywhere; margin: 3px 0 }
+#hover { position: absolute; bottom: 8px; left: 10px; max-width: 94%; overflow-wrap: anywhere; background: #191614ec; pointer-events: none; padding: 4px 8px; border-radius: 4px }
+footer { border-top: 1px solid #3d3630; color: #b3a89c; max-height: 32vh; overflow: auto }
+#detail { flex: 1; min-width: 0; overflow-wrap: anywhere }
+#detail b { display: block; color: #efe8e0; font: 14px ui-monospace, monospace }
+#detail span { display: block; margin-top: 3px }
+@media(max-width:520px) { header { gap: 5px; padding: 7px } select { max-width: 100%; order: 4; flex-basis: 100% } strong { display: none } }
+</style>
+<header>
+  <strong>cgraph</strong>
+  <input type="search" id="search" aria-label="Find a file or symbol" placeholder="Find a file or symbol" autocomplete="off">
+  <select id="layer" aria-label="Map layer"><option>Git activity</option></select>
+  <button id="fit">Fit</button>
+</header>
+<main>
+  <canvas id="gl"></canvas><canvas id="labels" aria-label="Code map"></canvas>
+  <div id="hover" hidden></div>
+  <div id="matches" hidden></div>
+</main>
+<footer><div id="detail" aria-live="polite"></div><button id="focus" hidden>Focus</button></footer>
+<noscript>Enable JavaScript to explore the code map.</noscript>

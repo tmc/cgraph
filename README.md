@@ -37,6 +37,36 @@ Python, Go and Rust are read down to functions and types. Other files count as w
 
 MIT licensed.
 
+## Embed a map
+
+    cgraph embed map.html
+
+Open the file directly, or serve it with the parent page.
+
+```html
+<iframe src="map.html" title="Code map" width="100%" height="560"
+        loading="lazy" sandbox="allow-scripts"></iframe>
+```
+
+The file contains the interactive map, its layout worker and data. It
+needs no API or build step. Search works without WebGL. Use a new output
+path or omit it for stdout. A relative path follows `-C`.
+
+    cgraph embed --coverage /path/to/run > map.html
+    ccobserve -replay /path/to/selected.jsonl |
+        cgraph-sessions -observe -repo shop -root "$PWD" |
+        cgraph embed --edits - > edits.html
+
+Use the indexed repository name for `-repo`. Pass `--edits snapshot.json`
+to reuse a saved snapshot. The layer counts recorded edits per indexed
+file, without copying agents, tools, or transcript content. It can be
+combined with a matching coverage run. Use query parameters such as
+`map.html?seed=replay-0&node=shop%3Alib.py` to open at a seed and node.
+
+Review before sharing. Map data includes repository and symbol names,
+file paths, dependencies and activity times. Coverage adds test and seed
+labels, measurements and links. The live server still disallows framing.
+
 ## Coding sessions and swarms
 
 Join local agent logs to the live map with the optional Go 1.25+ collector.

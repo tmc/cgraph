@@ -143,6 +143,19 @@ pub enum Command {
     /// Write the web page and its data as static files
     #[cfg(feature = "serve")]
     Export { dir: PathBuf },
+    /// Write a standalone interactive map for an iframe or offline use
+    #[cfg(feature = "serve")]
+    Embed {
+        /// New HTML file, or - for stdout
+        #[arg(default_value = "-")]
+        file: PathBuf,
+        /// Include indexed coverage from a matching run
+        #[arg(long, value_name = "DIR")]
+        coverage: Option<PathBuf>,
+        /// Count edits per indexed file from a session snapshot, or - for stdin
+        #[arg(long, value_name = "FILE")]
+        edits: Option<PathBuf>,
+    },
     /// Answer questions from a coding agent, over stdio (Model Context Protocol)
     Mcp,
 }

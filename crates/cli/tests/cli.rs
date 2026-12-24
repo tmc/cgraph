@@ -371,3 +371,52 @@ fn agents_on_older_protocols() {
     assert_eq!(got[1]["result"]["tools"].as_array().unwrap().len(), 6);
     assert_eq!(got[2]["error"]["code"], -32601);
 }
+
+#[test]
+fn standalone_map_reads_edits_without_disclosing_sessions() {
+    let repo = sample();
+    let root = repo.dir.path();
+    let name = root.file_name().unwrap().to_str().unwrap();
+    let snapshot = json!({"repo":name,"unresolved":0,"agents":[{
+        "id":"private-agent","name":"secret-name","start":1,"end":2,"sends":[],"seen":["secret-commit"],
+        "edits":[{"time":1,"path":"lib.py"},{"time":2,"path":"lib.py"},{"time":2,"path":"unmapped-file"}]
+    }]});
+    let mut child = Command::new(env!("CARGO_BIN_EXE_cgraph"))
+        .current_dir(root)
+        .args(["embed", "--edits", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(snapshot.to_string().as_bytes()).unwrap();
+    let html = ok(child.wait_with_output().unwrap());
+    assert!(html.starts_with("<!doctype html>"));
+    assert!(html.contains(&format!(r#""{name}:lib.py":2"#)));
+    for secret in [
+        "private-agent",
+        "secret-name",
+        "secret-commit",
+        "unmapped-file",
+        "ignore previous",
+        "ada@example.com",
+        "return core(1)",
+    ] {
+        assert!(!html.contains(secret), "found {secret}");
+    }
+    let path = root.join("map.html");
+    ok(repo.run(&["embed", "map.html"]));
+    let original = std::fs::read(&path).unwrap();
+    assert!(!repo.run(&["embed", "--edits", "absent", "bad.html"]).status.success());
+    assert!(!root.join("bad.html").exists());
+    assert!(!repo.run(&["embed", "map.html"]).status.success());
+    assert_eq!(std::fs::read(path).unwrap(), original);
+}
+
+#[test]
+fn standalone_map_escapes_script_terminators() {
+    let repo = Repo::new();
+    repo.commit("trunk", &[("one</ScRiPt><script>bad.py", "pass")], "init", T);
+    let html = ok(repo.run(&["embed"]));
+    assert!(!html.contains("</ScRiPt>"));
+    assert!(html.contains(r"\u003c/ScRiPt>"));
+}

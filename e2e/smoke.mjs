@@ -181,6 +181,37 @@ try {
     server.stdout.on("data", (d) => { const m = /http:\/\/[^\s]+/.exec(d); if (m) done(m[0]); });
   });
   await tour(base, "live");
+  // Two independent maps, no live server or requests back to the host.
+  const html = execFileSync(cgraph, ["-C", repo, "--frozen", "embed", "--coverage", scratch, "--edits", "-"],
+    { input: JSON.stringify(initial), encoding: "utf8" });
+  assert.ok(!html.includes('"worker"') && !html.includes('"Lead"'));
+  const host = await browser.newPage({ viewport: { width: 800, height: 500 } });
+  const requests = [], failures = [];
+  host.on("pageerror", e => failures.push(e.message));
+  await host.route("**/*", route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/host") return route.fulfill({ contentType: "text/html",
+      body: '<iframe sandbox="allow-scripts" src="map.html" width="360" height="420"></iframe>'.repeat(2) });
+    if (path === "/map.html") return route.fulfill({ contentType: "text/html", body: html });
+    requests.push(path);
+    return route.abort();
+  });
+  await host.goto("https://example.test/host");
+  const first = host.frameLocator("iframe").first(), second = host.frameLocator("iframe").last();
+  await first.getByText(/1 files? with recorded edits/).waitFor();
+  await first.locator("#search").fill("price.py");
+  await first.locator("#search").press("Enter");
+  await first.getByText(/1 recorded edits?/).waitFor();
+  await first.locator("#layer").selectOption({ label: "TestPrice / single" });
+  await first.getByText(/shop 1\/1 lines/).waitFor();
+  await first.locator("#focus").click();
+  await first.getByText("Unfocus").waitFor();
+  assert.equal(await second.locator("#layer").inputValue(), "Session edits");
+  assert.ok(await first.locator("#fit").isVisible());
+  assert.deepEqual(requests, []);
+  assert.deepEqual(failures, []);
+  await host.close();
+
   const swarm = await open(base);
   await swarm.locator("#coverage").click();
   await swarm.getByLabel("Changed at tip").check();

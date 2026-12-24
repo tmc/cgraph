@@ -7,9 +7,11 @@
 mod api;
 mod assets;
 mod coverage;
+mod embed;
 mod export;
 mod sessions;
 
+pub use embed::embed;
 pub use export::export;
 
 use anyhow::{Context, Result};

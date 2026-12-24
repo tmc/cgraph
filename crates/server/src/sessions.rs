@@ -80,10 +80,29 @@ struct Edit {
 }
 
 impl Sessions {
+    pub(crate) fn edit_counts(&self, model: &Model) -> HashMap<String, usize> {
+        let mut counts = HashMap::new();
+        for edit in self.agents.iter().flat_map(|a| &a.edits) {
+            *counts.entry(&edit.path).or_insert(0) += 1;
+        }
+        model
+            .graph
+            .nodes
+            .iter()
+            .filter(|n| n.repo == self.repo && n.kind == NodeKind::File)
+            .filter_map(|n| counts.get(&n.path).map(|count| (n.id(), *count)))
+            .collect()
+    }
+
     pub(crate) fn load(path: &std::path::Path, model: &Model) -> Result<Self> {
         use anyhow::Context;
         let data = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let snapshot: Self = serde_json::from_slice(&data).context("reading session snapshot")?;
+        Self::parse(&data, model)
+    }
+
+    pub(crate) fn parse(data: &[u8], model: &Model) -> Result<Self> {
+        use anyhow::Context;
+        let snapshot: Self = serde_json::from_slice(data).context("reading session snapshot")?;
         snapshot.check(model)?;
         Ok(snapshot)
     }

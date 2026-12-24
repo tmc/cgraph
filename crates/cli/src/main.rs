@@ -225,6 +225,26 @@ fn run(cli: Cli) -> Result<bool> {
             cgraph_server::serve(config, |addr| println!("cgraph is at http://{addr}"))?;
         }
         #[cfg(feature = "serve")]
+        Command::Embed { file, coverage, edits } => {
+            let bytes = match edits {
+                Some(path) if path == Path::new("-") => {
+                    Some(std::io::read_to_string(std::io::stdin().lock())?.into_bytes())
+                }
+                Some(path) => Some(
+                    std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?,
+                ),
+                None => None,
+            };
+            let html = cgraph_server::embed(&model()?, coverage.as_deref(), bytes.as_deref())?;
+            if file == Path::new("-") {
+                std::io::stdout().lock().write_all(html.as_bytes())?;
+            } else {
+                let mut output = std::fs::File::create_new(&file)
+                    .with_context(|| format!("creating {}", file.display()))?;
+                output.write_all(html.as_bytes())?;
+            }
+        }
+        #[cfg(feature = "serve")]
         Command::Export { dir } => {
             cgraph_server::export(&model()?, &dir)?;
             eprintln!("wrote {}", dir.display());
