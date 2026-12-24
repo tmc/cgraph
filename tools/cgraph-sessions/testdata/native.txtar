@@ -1,0 +1,44 @@
+exec $COLLECT -repo shop -root /work logs logs/lead.jsonl
+stdout -count=1 '"path":"ok.go"'
+stdout '"name":"dev"'
+stdout '"parent":"claude/s"'
+stdout '"to":"claude/s/w"'
+stdout '"unresolved":1'
+stdout -count=1 '"failed":true'
+stdout '"output":4'
+stdout -count=1 '"input":12'
+! stdout 'private|bad.go|other.go|/work'
+
+exec $COLLECT -repo shop -root /work codex.jsonl
+stdout '"parent":"codex/parent"'
+stdout '"seen":\["b{40}"\]'
+stdout '"path":"file.go"'
+stdout -count=1 '"input":15'
+stdout -count=1 '"read":65'
+stdout '"output":5'
+stdout '"failed":null'
+! stdout 'private|bad.go|write|a{40}'
+
+! exec $COLLECT -repo shop -root /work invalid.jsonl
+stderr 'invalid.jsonl: line 1'
+! stderr 'private'
+! stdout .
+
+-- logs/lead.jsonl --
+{"timestamp":"2026-12-01T00:00:00Z","sessionId":"s","type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"SendMessage","input":{"to":"dev","message":"private"}},{"type":"tool_use","id":"b","name":"SendMessage","input":{"to":"absent"}}]}}
+{"timestamp":"2026-12-01T00:00:01Z","sessionId":"s","type":"user","toolUseResult":{"name":"dev","agentId":"w"},"message":{"content":[{"type":"tool_result","tool_use_id":"a"},{"type":"tool_result","tool_use_id":"b"}]}}
+-- logs/worker.jsonl --
+{"timestamp":"2026-12-01T00:00:00Z","sessionId":"s","agentId":"w","type":"assistant","message":{"id":"m","usage":{"input_tokens":12,"output_tokens":1},"content":[{"type":"tool_use","id":"a","name":"Write","input":{"file_path":"/work/ok.go"}},{"type":"tool_use","id":"b","name":"Edit","input":{"file_path":"/work/bad.go"}},{"type":"tool_use","id":"c","name":"Edit","input":{"file_path":"/else/other.go"}}]}}
+{"timestamp":"2026-12-01T00:00:01Z","sessionId":"s","agentId":"w","type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a"},{"type":"tool_result","tool_use_id":"b","is_error":true},{"type":"tool_result","tool_use_id":"c"}]}}
+{"timestamp":"2026-12-01T00:00:02Z","sessionId":"s","agentId":"w","type":"assistant","message":{"id":"m","usage":{"input_tokens":12,"output_tokens":5},"content":[{"type":"tool_use","id":"b","name":"Edit","input":{"file_path":"/work/bad.go"}}]}}
+{"timestamp":"2026-12-01T00:00:03Z","sessionId":"s","agentId":"w","type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b"}]}}
+-- codex.jsonl --
+{"timestamp":"2026-12-01T00:00:00Z","type":"session_meta","payload":{"id":"child","subagent_history_start_ordinal":3,"source":{"subagent":{"thread_spawn":{"parent_thread_id":"parent"}}}}}
+{"timestamp":"2026-12-01T00:00:01Z","type":"event_msg","ordinal":2,"payload":{"type":"exec_command_end","stdout":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+{"timestamp":"2026-12-01T00:00:02Z","type":"event_msg","ordinal":3,"payload":{"type":"exec_command_end","stdout":"private bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}
+{"timestamp":"2026-12-01T00:00:03Z","type":"event_msg","ordinal":4,"payload":{"type":"patch_apply_end","success":true,"changes":{"/work/file.go":{}}}}
+{"timestamp":"2026-12-01T00:00:04Z","type":"event_msg","ordinal":5,"payload":{"type":"patch_apply_end","changes":{"/work/bad.go":{}}}}
+{"timestamp":"2026-12-01T00:00:05Z","type":"event_msg","ordinal":6,"payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":80,"cached_input_tokens":65,"output_tokens":4}}}}
+{"timestamp":"2026-12-01T00:00:06Z","type":"event_msg","ordinal":7,"payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":80,"cached_input_tokens":65,"output_tokens":9}}}}
+-- invalid.jsonl --
+{"private"
