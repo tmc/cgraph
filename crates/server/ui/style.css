@@ -264,3 +264,5 @@ th .tag { margin-left: 8px; }
 .covfilters input[type=search] { padding: 6px; color: inherit; background: var(--raised); border: 1px solid var(--line-2); }
 .covrows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--line); }
 .covrows small { grid-column: 1 / -1; }
+.source .missed { background: #ffc24d16; }
+.source .missed .no { color: var(--warn); }

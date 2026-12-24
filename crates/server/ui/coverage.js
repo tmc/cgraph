@@ -33,7 +33,7 @@ export function coveragePage(page, data, id) {
     rows.replaceChildren(...items.map(([key, row]) => h("li", {},
       h("a", { class: "id", href: "#/map/" + encodeURIComponent(key) }, key.slice(data.repo.length + 1)),
       h("span", { class: row.hit < row.total ? "warn" : "" }, score(c, row)),
-      h("small", { class: "dim" }, (changed.has(key) ? "Changed · " : "") + missed(row)))));
+      h("small", { class: "dim" }, [changed.has(key) && "Changed", missed(row)].filter(Boolean).join(" · ")))));
     if (!items.length) rows.append(h("li", {}, "No matching measurements."));
   }
   page.append(h("p", { class: "dim" }, c.unmapped + " unmapped files · Map rings show full (green), partial (amber) or zero (red) coverage."),
@@ -41,12 +41,16 @@ export function coveragePage(page, data, id) {
   render();
 }
 
+export function missedStarts(data, id) {
+  return new Set(data?.captures[selected]?.nodes[id]?.missed);
+}
+
 export function coverageDetail(data, id) {
   if (!data || data.stale) return null;
   const c = data.captures[selected], row = c.nodes[id];
   return h("section", {}, h("h3", {}, h("a", { href: "#/coverage/" + selected }, label(c))),
     h("p", {}, score(c, row)), h("p", { class: "warn" }, missed(row)),
-    data.captures.map((other, i) => other.seed && other.nodes[id]?.hit ?
+    data.captures.map((other, i) => other !== c && other.seed && other.nodes[id]?.hit ?
       h("p", {}, h("a", { href: "#/coverage/" + i }, label(other))) : null));
 }
 

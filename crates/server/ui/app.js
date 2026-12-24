@@ -1,4 +1,4 @@
-import { coveragePage, coverageDetail, coverageLayer } from "./coverage.js";
+import { coveragePage, coverageDetail, coverageLayer, missedStarts } from "./coverage.js";
 import { sessionMap } from "./constellation.js";
 import { agentLayer, observers, sessionLinks, swarmsPage } from "./sessions.js";
 import { api } from "./api.js";
@@ -369,9 +369,10 @@ function sourceSection(d) {
       const heat = new Array(lines.length + 2).fill(null);
       for (const [a, b, v] of s.spans) for (let i = a; i <= b; i++) heat[i] = v;
       const code = colored(s);
+      const missed = missedStarts(state.coverage, d.id);
       body.replaceChildren(h("pre", { class: "source" }, lines.slice(from - 1, to).map((text, i) => {
         const v = heat[from + i];
-        return h("div", {}, h("i", { style: v == null ? {} : { background: heatColor(v) } }), h("span", { class: "no" }, String(from + i)), h("code", {}, text ? code[from + i - 1] : " "));
+        return h("div", missed.has(from + i) ? { class: "missed", title: "Uncovered span starts here" } : {}, h("i", { style: v == null ? {} : { background: heatColor(v) } }), h("span", { class: "no" }, String(from + i)), h("code", {}, text ? code[from + i - 1] : " "));
       })));
     } catch (e) { body.replaceChildren(failure(e)); }
   };

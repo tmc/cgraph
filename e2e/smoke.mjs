@@ -184,6 +184,10 @@ try {
   await swarm.getByLabel("Changed at tip").check();
   await swarm.getByLabel("Symbol gaps").check();
   await swarm.getByText("price.py::total", { exact: true }).waitFor();
+  await swarm.locator(".covrows a").first().click();
+  await swarm.getByRole("button", { name: "Show source" }).click();
+  assert.equal(await swarm.locator(".source .missed .no").innerText(), "2");
+  await swarm.locator("#coverage").click();
   await swarm.locator(".captures a").last().click();
   await swarm.locator(".covrows a").filter({ hasText: "::total" }).click();
   await swarm.locator("#panel").getByText("1/1 lines", { exact: true }).waitFor();
